@@ -104,40 +104,56 @@ const HEADERS = {
   "Content-Type": "application/json"
 };
 
-async function load() {
-  const r = await fetch(URL + "?select=id,name,done&order=created_at.asc", { headers: HEADERS });
-  const data = await r.json();
+function showMessage(text, isError) {
   const list = document.getElementById("list");
-  list.innerHTML = "";
+  list.innerHTML = '<div class="empty" style="' +
+    (isError ? "color:#c0392b" : "color:#999") + '">' + text + '</div>';
+}
 
-  if (data.length === 0) {
-    list.innerHTML = '<div class="empty">Список пуст — добавьте первый продукт!</div>';
-    return;
-  }
+async function load() {
+  showMessage("Загружаю…", false);
+  try {
+    const r = await fetch(URL + "?select=id,name,done&order=created_at.asc", { headers: HEADERS });
+    if (!r.ok) {
+      const errText = await r.text();
+      showMessage("Ошибка сервера " + r.status + ": " + errText, true);
+      return;
+    }
+    const data = await r.json();
+    const list = document.getElementById("list");
+    list.innerHTML = "";
 
-  for (const item of data) {
-    const li = document.createElement("li");
-    if (item.done) li.classList.add("done-item");
+    if (data.length === 0) {
+      showMessage("Список пуст — добавьте первый продукт!", false);
+      return;
+    }
 
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.className = "check";
-    check.checked = item.done;
-    check.onclick = () => toggle(item.id, item.done);
+    for (const item of data) {
+      const li = document.createElement("li");
+      if (item.done) li.classList.add("done-item");
 
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = item.name;
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "check";
+      check.checked = item.done;
+      check.onclick = () => toggle(item.id, item.done);
 
-    const del = document.createElement("button");
-    del.className = "del";
-    del.textContent = "✕";
-    del.onclick = () => remove(item.id);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = item.name;
 
-    li.appendChild(check);
-    li.appendChild(name);
-    li.appendChild(del);
-    list.appendChild(li);
+      const del = document.createElement("button");
+      del.className = "del";
+      del.textContent = "✕";
+      del.onclick = () => remove(item.id);
+
+      li.appendChild(check);
+      li.appendChild(name);
+      li.appendChild(del);
+      list.appendChild(li);
+    }
+  } catch (e) {
+    showMessage("Нет связи с базой: " + e.message, true);
   }
 }
 
@@ -145,20 +161,26 @@ async function add() {
   const input = document.getElementById("item");
   const name = input.value.trim();
   if (!name) return;
-  await fetch(URL, {
-    method: "POST",
-    headers: HEADERS,
-    body: JSON.stringify({ name: name, done: false })
-  });
+  try {
+    const r = await fetch(URL, {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify({ name: name, done: false })
+    });
+    if (!r.ok) {
+      alert("Не удалось добавить: " + await r.text());
+      return;
+    }
+  } catch (e) {
+    alert("Нет связи с базой: " + e.message);
+    return;
+  }
   input.value = "";
   load();
 }
 
 async function remove(id) {
-  await fetch(URL + "?id=eq." + id, {
-    method: "DELETE",
-    headers: HEADERS
-  });
+  await fetch(URL + "?id=eq." + id, { method: "DELETE", headers: HEADERS });
   load();
 }
 
